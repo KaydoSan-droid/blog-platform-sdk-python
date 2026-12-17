@@ -18,7 +18,7 @@ dependencies = [
 ]
 
 [project.urls]
-Repository = "https://github.com/YOUR_USERNAME/blog-platform-sdk-python"
+Repository = "https://github.com/KaydoSan-droid/blog-platform-sdk-python"
 
 [dependency-groups]
 dev = [

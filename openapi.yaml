@@ -26,7 +26,7 @@ info:
     - Errors use a single `Error` object.
   contact:
     name: Kosa I.R.
-    url: https://github.com/YOUR_USERNAME/blog-platform-api-docs
+    url: https://github.com/KaydoSan-droid/blog-platform-api-docs
   license:
     name: MIT
     url: https://opensource.org/licenses/MIT

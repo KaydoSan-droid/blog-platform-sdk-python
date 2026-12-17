@@ -34,7 +34,7 @@ setup(
     description="Blog Platform API",
     author="Kosa I.R.",
     author_email="team@openapitools.org",
-    url="https://github.com/YOUR_USERNAME/blog-platform-sdk-python",
+    url="https://github.com/KaydoSan-droid/blog-platform-sdk-python",
     keywords=["OpenAPI", "OpenAPI-Generator", "Blog Platform API"],
     install_requires=REQUIRES,
     packages=find_packages(exclude=["test", "tests"]),

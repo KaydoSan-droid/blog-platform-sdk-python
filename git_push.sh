@@ -14,7 +14,7 @@ if [ -z "${git_host}" ]; then
 fi
 
 if [ -z "${git_user_id}" ]; then
-    git_user_id="YOUR_USERNAME"
+    git_user_id="KaydoSan-droid"
     echo "[INFO] No command line input provided. Set \${git_user_id} to ${git_user_id}"
 fi
 
