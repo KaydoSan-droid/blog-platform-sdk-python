@@ -1,0 +1,752 @@
+openapi: 3.0.3
+
+info:
+  title: Blog Platform API
+  version: 1.0.0
+  description: |
+    REST API of an educational **blog platform**. The API lets clients manage
+    **articles** and the **comments** left under them.
+
+    ## Main rules
+    - A new article is created as a `draft`. It becomes visible to everyone only after it is **published**.
+    - Only **published** articles can be viewed by anonymous users and can be commented on.
+    - An **archived** article can be neither edited nor published again.
+    - Deleting an article also deletes all of its comments.
+    - A comment can be edited or deleted only by its author.
+
+    ## Authentication
+    Read-only requests for published content are public. All other requests
+    require a JWT in the `Authorization: Bearer <token>` header
+    (see the `bearerAuth` security scheme).
+
+    ## Conventions
+    - Data format: JSON (`application/json`), property names in `camelCase`.
+    - Date and time: ISO 8601, UTC.
+    - Lists are paginated with the `page` and `perPage` query parameters.
+    - Errors use a single `Error` object.
+  contact:
+    name: Kosa I.R.
+    url: https://github.com/YOUR_USERNAME/blog-platform-api-docs
+  license:
+    name: MIT
+    url: https://opensource.org/licenses/MIT
+
+servers:
+  - url: https://api.blogplatform.example/v1
+    description: Production (illustrative)
+  - url: http://localhost:8000/v1
+    description: Local development
+
+tags:
+  - name: Articles
+    description: Create, read, update, delete, publish and archive articles.
+  - name: Comments
+    description: Comments under articles.
+  - name: Statistics
+    description: Aggregated platform statistics.
+
+paths:
+  /articles:
+    get:
+      tags: [Articles]
+      operationId: listArticles
+      summary: List articles
+      description: |
+        Returns a page of articles, newest first by default. Anonymous clients
+        always receive only `published` articles. An authenticated author can
+        also request `draft` and `archived` articles by `status`.
+      security:
+        - {}
+        - bearerAuth: []
+      parameters:
+        - name: status
+          in: query
+          description: Return only articles with this status.
+          schema:
+            $ref: '#/components/schemas/ArticleStatus'
+        - name: q
+          in: query
+          description: Case-insensitive search in the title or an exact tag.
+          schema:
+            type: string
+            example: python
+        - name: author
+          in: query
+          description: Return only articles of this author.
+          schema:
+            type: string
+        - name: sort
+          in: query
+          description: Sort field.
+          schema:
+            type: string
+            enum: [createdAt, views]
+            default: createdAt
+        - name: order
+          in: query
+          description: Sort direction.
+          schema:
+            type: string
+            enum: [asc, desc]
+            default: desc
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PerPage'
+      responses:
+        '200':
+          description: A page of articles.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArticleList'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+    post:
+      tags: [Articles]
+      operationId: createArticle
+      summary: Create an article
+      description: Creates a new article with the `draft` status.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ArticleCreate'
+      responses:
+        '201':
+          description: The article was created.
+          headers:
+            Location:
+              description: URL of the created article.
+              schema:
+                type: string
+                example: /v1/articles/1
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Article'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /articles/{articleId}:
+    parameters:
+      - $ref: '#/components/parameters/ArticleId'
+    get:
+      tags: [Articles]
+      operationId: getArticle
+      summary: Get an article
+      description: |
+        Returns an article by its identifier. Every successful request for a
+        `published` article increases its `views` counter. Articles that are
+        not published are visible only to their author.
+      security:
+        - {}
+        - bearerAuth: []
+      responses:
+        '200':
+          description: The article.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Article'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    patch:
+      tags: [Articles]
+      operationId: updateArticle
+      summary: Update an article
+      description: |
+        Partially updates the title and/or the content of an article. Only the
+        provided properties are changed. An archived article cannot be edited.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ArticleUpdate'
+      responses:
+        '200':
+          description: The updated article.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Article'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+    delete:
+      tags: [Articles]
+      operationId: deleteArticle
+      summary: Delete an article
+      description: Deletes an article together with all of its comments.
+      security:
+        - bearerAuth: []
+      responses:
+        '204':
+          description: The article and its comments were deleted.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /articles/{articleId}/publish:
+    parameters:
+      - $ref: '#/components/parameters/ArticleId'
+    post:
+      tags: [Articles]
+      operationId: publishArticle
+      summary: Publish an article
+      description: Moves an article from `draft` to `published`.
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: The published article.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Article'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /articles/{articleId}/archive:
+    parameters:
+      - $ref: '#/components/parameters/ArticleId'
+    post:
+      tags: [Articles]
+      operationId: archiveArticle
+      summary: Archive an article
+      description: Moves an article to the archive. An archived article cannot be edited or published.
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: The archived article.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Article'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /articles/{articleId}/comments:
+    parameters:
+      - $ref: '#/components/parameters/ArticleId'
+    get:
+      tags: [Comments]
+      operationId: listComments
+      summary: List comments of an article
+      description: Returns the comments of an article in chronological order (oldest first).
+      security:
+        - {}
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PerPage'
+      responses:
+        '200':
+          description: A page of comments.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommentList'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    post:
+      tags: [Comments]
+      operationId: createComment
+      summary: Add a comment
+      description: Adds a comment to a **published** article.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CommentCreate'
+      responses:
+        '201':
+          description: The comment was created.
+          headers:
+            Location:
+              description: URL of the created comment.
+              schema:
+                type: string
+                example: /v1/comments/1
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Comment'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /comments/{commentId}:
+    parameters:
+      - $ref: '#/components/parameters/CommentId'
+    get:
+      tags: [Comments]
+      operationId: getComment
+      summary: Get a comment
+      security:
+        - {}
+        - bearerAuth: []
+      responses:
+        '200':
+          description: The comment.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Comment'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    patch:
+      tags: [Comments]
+      operationId: updateComment
+      summary: Edit a comment
+      description: Changes the text of a comment. Allowed only for the author of the comment.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CommentUpdate'
+      responses:
+        '200':
+          description: The updated comment.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Comment'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    delete:
+      tags: [Comments]
+      operationId: deleteComment
+      summary: Delete a comment
+      description: Deletes a comment. Allowed only for the author of the comment.
+      security:
+        - bearerAuth: []
+      responses:
+        '204':
+          description: The comment was deleted.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /comments/{commentId}/likes:
+    parameters:
+      - $ref: '#/components/parameters/CommentId'
+    post:
+      tags: [Comments]
+      operationId: likeComment
+      summary: Like a comment
+      description: Increases the `likes` counter of a comment by one.
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: The comment with the updated counter.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Comment'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /statistics:
+    get:
+      tags: [Statistics]
+      operationId: getStatistics
+      summary: Get platform statistics
+      description: Returns aggregated numbers about articles, comments and views.
+      security:
+        - {}
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Platform statistics.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Statistics'
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: |
+        JWT access token. Send it in the header
+        `Authorization: Bearer <token>`.
+
+  parameters:
+    ArticleId:
+      name: articleId
+      in: path
+      required: true
+      description: Article identifier.
+      schema:
+        type: integer
+        format: int64
+        minimum: 1
+        example: 1
+    CommentId:
+      name: commentId
+      in: path
+      required: true
+      description: Comment identifier.
+      schema:
+        type: integer
+        format: int64
+        minimum: 1
+        example: 1
+    Page:
+      name: page
+      in: query
+      description: Page number, starting from 1.
+      schema:
+        type: integer
+        minimum: 1
+        default: 1
+    PerPage:
+      name: perPage
+      in: query
+      description: Number of items per page.
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 20
+
+  schemas:
+    ArticleStatus:
+      type: string
+      description: Lifecycle state of an article.
+      enum: [draft, published, archived]
+      example: published
+
+    Article:
+      type: object
+      required: [id, title, content, author, tags, status, createdAt, views]
+      properties:
+        id:
+          type: integer
+          format: int64
+          readOnly: true
+          example: 1
+        title:
+          type: string
+          minLength: 5
+          maxLength: 120
+          example: Documenting Python code
+        content:
+          type: string
+          example: A docstring describes the purpose of a module, class or function.
+        author:
+          type: string
+          example: Olena
+        tags:
+          type: array
+          description: Search tags in lower case.
+          items:
+            type: string
+          example: [python, docs]
+        status:
+          $ref: '#/components/schemas/ArticleStatus'
+        createdAt:
+          type: string
+          format: date-time
+          readOnly: true
+          example: '2026-12-16T10:15:00Z'
+        updatedAt:
+          type: string
+          format: date-time
+          nullable: true
+          readOnly: true
+          description: Time of the last change, `null` if the article was never changed.
+          example: '2026-12-16T11:00:00Z'
+        views:
+          type: integer
+          minimum: 0
+          readOnly: true
+          example: 42
+        readingTimeMinutes:
+          type: integer
+          minimum: 1
+          readOnly: true
+          description: Estimated reading time (200 words per minute).
+          example: 3
+
+    ArticleCreate:
+      type: object
+      required: [title, content, author]
+      properties:
+        title:
+          type: string
+          minLength: 5
+          maxLength: 120
+          example: Documenting Python code
+        content:
+          type: string
+          minLength: 1
+          example: A docstring describes the purpose of a module, class or function.
+        author:
+          type: string
+          minLength: 1
+          example: Olena
+        tags:
+          type: array
+          items:
+            type: string
+          example: [python, docs]
+
+    ArticleUpdate:
+      type: object
+      description: At least one property must be provided.
+      minProperties: 1
+      properties:
+        title:
+          type: string
+          minLength: 5
+          maxLength: 120
+          example: Documenting Python code with Doxygen
+        content:
+          type: string
+          minLength: 1
+          example: The updated text of the article.
+
+    ArticleList:
+      type: object
+      required: [items, total, page, perPage]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Article'
+        total:
+          type: integer
+          description: Total number of articles that match the request.
+          example: 2
+        page:
+          type: integer
+          example: 1
+        perPage:
+          type: integer
+          example: 20
+
+    Comment:
+      type: object
+      required: [id, articleId, author, text, createdAt, likes]
+      properties:
+        id:
+          type: integer
+          format: int64
+          readOnly: true
+          example: 1
+        articleId:
+          type: integer
+          format: int64
+          readOnly: true
+          example: 1
+        author:
+          type: string
+          example: Igor
+        text:
+          type: string
+          maxLength: 500
+          example: Very useful article!
+        createdAt:
+          type: string
+          format: date-time
+          readOnly: true
+          example: '2026-12-16T12:30:00Z'
+        likes:
+          type: integer
+          minimum: 0
+          readOnly: true
+          example: 3
+
+    CommentCreate:
+      type: object
+      required: [author, text]
+      properties:
+        author:
+          type: string
+          minLength: 1
+          example: Igor
+        text:
+          type: string
+          minLength: 1
+          maxLength: 500
+          example: Very useful article!
+
+    CommentUpdate:
+      type: object
+      required: [text]
+      properties:
+        text:
+          type: string
+          minLength: 1
+          maxLength: 500
+          example: Very useful article, thank you!
+
+    CommentList:
+      type: object
+      required: [items, total, page, perPage]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Comment'
+        total:
+          type: integer
+          example: 2
+        page:
+          type: integer
+          example: 1
+        perPage:
+          type: integer
+          example: 20
+
+    Statistics:
+      type: object
+      required: [articlesTotal, articlesPublished, commentsTotal, viewsTotal, avgCommentsPerArticle]
+      properties:
+        articlesTotal:
+          type: integer
+          example: 3
+        articlesPublished:
+          type: integer
+          example: 2
+        commentsTotal:
+          type: integer
+          example: 3
+        viewsTotal:
+          type: integer
+          example: 4
+        avgCommentsPerArticle:
+          type: number
+          format: double
+          example: 1.0
+
+    Error:
+      type: object
+      required: [code, message]
+      properties:
+        code:
+          type: string
+          description: Machine-readable error code.
+          example: ARTICLE_NOT_FOUND
+        message:
+          type: string
+          description: Human-readable description of the problem.
+          example: Article with id=99 was not found
+        details:
+          type: array
+          description: Validation problems, if any.
+          items:
+            type: object
+            properties:
+              field:
+                type: string
+                example: title
+              issue:
+                type: string
+                example: Title length must be from 5 to 120 characters
+
+  responses:
+    BadRequest:
+      description: The request is malformed or the data failed validation.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            code: VALIDATION_ERROR
+            message: Input data failed validation
+            details:
+              - field: title
+                issue: Title length must be from 5 to 120 characters
+    Unauthorized:
+      description: The access token is missing, invalid or expired.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            code: UNAUTHORIZED
+            message: Authentication is required
+    Forbidden:
+      description: The token is valid, but the user is not allowed to perform the action.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            code: FORBIDDEN
+            message: Only the author can modify this resource
+    NotFound:
+      description: The requested resource does not exist.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            code: ARTICLE_NOT_FOUND
+            message: Article with id=99 was not found
+    Conflict:
+      description: The operation is not possible in the current state of the resource.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            code: INVALID_STATE
+            message: An archived article cannot be published
